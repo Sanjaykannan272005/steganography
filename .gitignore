@@ -1,0 +1,43 @@
+# Python Caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment
+pip/
+python/
+venv/
+.env
+
+# Sensitive Configuration
+blockchain_config.json
+*.json.bak
+*.json.old
+
+# Logs
+*.log
+logs_*.txt
+error.log
+remixd.log
+*.log.*
+
+# Temporary Files
+uploads/
+outputs/
+/tmp/
+
+# IDE Settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Project specific exclusions
+drift_state.json
+test_users.json
+reg_test_user.json
+*.webp
+*.png
+!Screenshot*.png
+!walkthrough_*.png
+!resilience_*.png
