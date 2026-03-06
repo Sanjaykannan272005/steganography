@@ -17,6 +17,8 @@ import time
 from Crypto.Cipher import AES
 import base64
 import sys
+import os
+from quantum_utils import QuantumUtils
 
 # Blockchain key derivation (same as sender)
 def get_blockchain_key(block_number=None):
@@ -305,18 +307,30 @@ def main():
         # Step 3: Decrypt
         print(f"\n[STEP 3] Decrypting message...")
         
-        # Detect Block-Hash Key Mode
-        if encrypted.startswith("BK:"):
+        # detect PQA Mode
+        if encrypted.startswith("PQA:"):
             try:
                 parts = encrypted.split(":", 2)
-                target_block = int(parts[1])
+                pqa_c_b64 = parts[1]
                 encrypted = parts[2]
-                print(f"[BLOCK-KEY MODE] Sender used Block #{target_block}")
-                key, key_hash, _ = get_blockchain_key(target_block)
-                print(f"[SUCCESS] Key recovered from Blockchain")
+                print(f"🛡️ [PQA MODE DETECTED] Extracting quantum ciphertext...")
+                
+                # Load local PQA keys
+                pk, sk = QuantumUtils.load_local_keys()
+                if sk:
+                    pqa_c = QuantumUtils.base64_to_bytes(pqa_c_b64)
+                    ss = QuantumUtils.decapsulate(pqa_c, sk)
+                    if ss:
+                        # Derive Hybrid Key
+                        key = QuantumUtils.get_hybrid_key(ss, key)
+                        print(f"✅ Hybrid Key derived from Kyber shared secret")
+                    else:
+                        print(f"❌ PQA Decapsulation failed (Key Mismatch?)")
+                else:
+                    print(f"❌ Local PQA Secret Key not found (quantum_keys.json)")
             except Exception as e:
-                print(f"[WARNING] Block-Key recovery failed: {e}")
-        
+                print(f"⚠️ PQA Error: {e}")
+
         message = decrypt_message(encrypted, key)
         
         if message:

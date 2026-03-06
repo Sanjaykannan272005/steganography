@@ -10,14 +10,28 @@ import base64
 import hashlib
 import json
 import socket
+import os
+from blockchain_integration import BlockchainKeyExchange
 from log_streamer import streamer
 
 app = Flask(__name__)
 
-with open('blockchain_config.json', 'r') as f:
-    config = json.load(f)
+# Security & Config
+config = {}
+try:
+    if os.path.exists('blockchain_config.json'):
+        with open('blockchain_config.json', 'r') as f:
+            config = json.load(f)
+except Exception as e:
+    print(f"Warning: Could not load blockchain_config.json: {e}")
 
-w3 = Web3(Web3.HTTPProvider(config['rpc_url']))
+blockchain = BlockchainKeyExchange()
+# Auto-load contracts
+blockchain.load_registry_contract(config.get('registry_contract'))
+blockchain.load_access_control(config.get('access_control_contract'))
+
+# Initialize Web3
+w3 = Web3(Web3.HTTPProvider(blockchain.rpc_url))
 
 def encrypt_message(message, key):
     cipher = AES.new(key, AES.MODE_CBC)
@@ -32,7 +46,11 @@ def store_key_on_blockchain(message_hash, encryption_key, receiver_address, pass
     encrypted_key = cipher.encrypt(pad(encryption_key, AES.block_size))
     encrypted_key_b64 = base64.b64encode(cipher.iv + encrypted_key).decode()
     
-    nonce = w3.eth.get_transaction_count(config['wallet_address'])
+    wallet_address = os.getenv('OPERATOR_ADDRESS', config.get('wallet_address'))
+    private_key = os.getenv('OPERATOR_PRIVATE_KEY', config.get('private_key'))
+    chain_id = int(os.getenv('CHAIN_ID', config.get('chain_id', 11155111)))
+
+    nonce = w3.eth.get_transaction_count(wallet_address)
     tx = {
         'nonce': nonce,
         'to': receiver_address,
@@ -40,9 +58,9 @@ def store_key_on_blockchain(message_hash, encryption_key, receiver_address, pass
         'gas': 100000,
         'gasPrice': w3.eth.gas_price,
         'data': w3.to_hex(text=f"{message_hash}:{encrypted_key_b64}"),
-        'chainId': config['chain_id']
+        'chainId': chain_id
     }
-    signed_tx = w3.eth.account.sign_transaction(tx, config['private_key'])
+    signed_tx = w3.eth.account.sign_transaction(tx, private_key)
     tx_hash = w3.eth.send_raw_transaction(signed_tx.raw_transaction)
     return tx_hash.hex()
 

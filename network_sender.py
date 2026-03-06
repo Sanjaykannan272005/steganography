@@ -17,6 +17,8 @@ import time
 from Crypto.Cipher import AES
 import base64
 import sys
+import os
+from quantum_utils import QuantumUtils
 
 # Blockchain key derivation
 def get_blockchain_key(block_number=None):
@@ -178,8 +180,58 @@ def main():
     
     # Step 2: Encrypt message
     print(f"\n🔒 Step 2: Encrypting message...")
+    
+    # Check for Quantum-Safe Target
+    USE_QUANTUM = "--quantum" in sys.argv
+    pqa_ciphertext = None
+    
+    if USE_QUANTUM:
+        from blockchain_integration import BlockchainKeyExchange
+        import json
+        
+        # Try to find receiver's PQA public key
+        rpc_url = "https://sepolia.infura.io/v3/b9fc4ab7927e41fdb20bf3f50dd6afad"
+        if os.path.exists('blockchain_config.json'):
+            with open('blockchain_config.json', 'r') as f:
+                config = json.load(f)
+                rpc_url = config.get('rpc_url', rpc_url)
+        
+        blockchain = BlockchainKeyExchange(rpc_url=rpc_url)
+        # For simplicity in the CLI, we might need a --receiver-wallet arg if TARGET_IP is just an IP
+        # But we can try to find a node in the registry that matches the TARGET_IP
+        nodes_res = blockchain.get_blockchain_nodes()
+        target_pk_b64 = None
+        
+        if nodes_res.get('success'):
+            for node in nodes_res['nodes']:
+                if node['ip'] == TARGET_IP:
+                    target_pk_b64 = node['public_key']
+                    print(f"🕵️ Target PQA Public Key found in Registry: {target_pk_b64[:20]}...")
+                    break
+        
+        if target_pk_b64:
+            try:
+                target_pk = QuantumUtils.base64_to_bytes(target_pk_b64)
+                c, ss = QuantumUtils.encapsulate(target_pk)
+                pqa_ciphertext = c
+                # Derive Hybrid Key
+                key = QuantumUtils.get_hybrid_key(ss, key)
+                print(f"🛡️ [HYBRID PQA ACTIVE] Key hardened with Kyber-768")
+            except Exception as e:
+                print(f"⚠️ PQA Error: {e}. Defaulting to Classical.")
+        else:
+            print(f"⚠️ No PQA Public Key found for {TARGET_IP}. Defaulting to Classical.")
+
     encrypted_payload = encrypt_message(SECRET_MESSAGE, key)
     
+    # Prepend PQA Ciphertext if used
+    if pqa_ciphertext:
+        # Prepend PQA: followed by length-prefixed ciphertext
+        # But since Kyber-768 'c' is fixed length (1088), we can just prepend a tag
+        c_b64 = QuantumUtils.bytes_to_base64(pqa_ciphertext)
+        encrypted_payload = f"PQA:{c_b64}:{encrypted_payload}"
+        print(f"   PQA Header Added (Size: {len(c_b64)} chars)")
+
     # If using Block Key, prepend the block number so the receiver can recover it
     if BLOCK_KEY_MODE and block_num > 0:
         encrypted_payload = f"BK:{block_num}:{encrypted_payload}"

@@ -11,6 +11,7 @@ from wallet_auth import WalletAuthenticator, load_access_control_contract
 from blockchain_integration import BlockchainKeyExchange
 import sys
 import time
+import os
 
 from flask_cors import CORS
 
@@ -52,11 +53,21 @@ def handle_exception(e):
     return jsonify({'success': False, 'error': str(e)}), 500
 
 # Load blockchain config
-with open('blockchain_config.json', 'r') as f:
-    config = json.load(f)
+config = {}
+try:
+    if os.path.exists('blockchain_config.json'):
+        with open('blockchain_config.json', 'r') as f:
+            config = json.load(f)
+except Exception as e:
+    print(f"Warning: Could not load blockchain_config.json: {e}")
 
-# Initialize Web3
-w3 = Web3(Web3.HTTPProvider(config['rpc_url'], request_kwargs={'timeout': 10}))
+# Blockchain Integration (Prioritizes .env)
+blockchain = BlockchainKeyExchange()
+blockchain.load_user_registry(config.get('user_registry_contract'))
+blockchain.load_access_control(config.get('access_control_contract'))
+
+# Initialize Web3 (using the URL from the integration layer)
+w3 = Web3(Web3.HTTPProvider(blockchain.rpc_url, request_kwargs={'timeout': 10}))
 try:
     if w3.is_connected():
         print(f"[INIT] Connected to blockchain: True")
@@ -65,20 +76,8 @@ try:
 except Exception as e:
     print(f"[INIT] Blockchain connection check failed: {e}")
 
-# Initialize Blockchain Integration
-blockchain = BlockchainKeyExchange(rpc_url=config['rpc_url'])
-if 'user_registry_contract' in config:
-    blockchain.load_user_registry(config['user_registry_contract'])
-if 'access_control_contract' in config:
-    blockchain.load_access_control(config['access_control_contract'])
-
-ACCESS_CONTROL_CONTRACT = config.get('access_control_contract', config.get('contract_address', '0x2409229bE606164e06DECe01800A5Bd264A99b29'))
-
-# Simulated access control storage (replace with smart contract calls in production)
-sender_whitelist = {}
-
-# Admin / Owner address from config
-ADMIN_ADDRESS = config.get('owner_address', config.get('wallet_address')).lower()
+# Admin / Owner address
+ADMIN_ADDRESS = os.getenv('OPERATOR_ADDRESS', config.get('owner_address', config.get('wallet_address', ''))).lower()
 print(f"[INIT] Admin address configured: {ADMIN_ADDRESS}")
 
 @app.route('/')

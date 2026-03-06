@@ -10,7 +10,7 @@ from blockchain_integration import BlockchainKeyExchange
 from log_streamer import streamer
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-change-this'
+app.secret_key = os.getenv('SECRET_KEY', 'default-stealth-key-change-this')
 CORS(app)
 
 # Track stats and logs for dashboard
@@ -23,16 +23,22 @@ os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 
 # Load blockchain config
 import json
+config = {}
 try:
-    with open('blockchain_config.json', 'r') as f:
-        config = json.load(f)
-        rpc_url = config.get('rpc_url')
+    if os.path.exists('blockchain_config.json'):
+        with open('blockchain_config.json', 'r') as f:
+            config = json.load(f)
 except Exception as e:
     print(f"Warning: Could not load blockchain_config.json: {e}")
-    rpc_url = None
 
-# Blockchain Connection
-blockchain = BlockchainKeyExchange(rpc_url=rpc_url) if rpc_url else BlockchainKeyExchange()
+# Blockchain Connection (Prioritizes .env via internal logic)
+blockchain = BlockchainKeyExchange()
+# Auto-load contracts if addresses are in environment or fallback to config
+blockchain.load_registry_contract(config.get('registry_contract'))
+blockchain.load_access_control(config.get('access_control_contract'))
+blockchain.load_user_registry(config.get('user_registry_contract'))
+blockchain.load_controller_contract(config.get('controller_contract'))
+blockchain.load_dead_drop_contract(config.get('dead_drop_contract'))
 
 # Dead-Man's Switch Registry (In-Memory for demo)
 class DeadManRegistry:

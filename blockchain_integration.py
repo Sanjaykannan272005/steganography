@@ -19,10 +19,14 @@ from datetime import datetime
 class BlockchainKeyExchange:
     """Handle encryption key exchange and network management via blockchain"""
     
-    def __init__(self, rpc_url="https://sepolia.infura.io/v3/b9fc4ab7927e41fdb20bf3f50dd6afad"):
-        """Initialize Web3 connection"""
-        self.w3 = Web3(Web3.HTTPProvider(rpc_url))
-        self.contract_address = None
+    def __init__(self, rpc_url=None):
+        """Initialize Web3 connection with environment variable support"""
+        # Load from .env or fallback to provided rpc_url or default
+        env_rpc = os.getenv('RPC_URL')
+        self.rpc_url = env_rpc if env_rpc else (rpc_url if rpc_url else "https://sepolia.infura.io/v3/b9fc4ab7927e41fdb20bf3f50dd6afad")
+        
+        self.w3 = Web3(Web3.HTTPProvider(self.rpc_url))
+        self.contract_address = os.getenv('REGISTRY_CONTRACT')
         
     # ==========================
     # ABI Definitions
@@ -79,24 +83,34 @@ class BlockchainKeyExchange:
     # Contract Loaders
     # ==========================
 
-    def load_registry_contract(self, address):
-        self.registry_contract = self.w3.eth.contract(address=address, abi=self.get_registry_abi())
+    def load_registry_contract(self, address=None):
+        if not address: address = os.getenv('REGISTRY_CONTRACT')
+        if not address: return False
+        self.registry_contract = self.w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.get_registry_abi())
         return True
 
-    def load_access_control(self, address):
-        self.access_control = self.w3.eth.contract(address=address, abi=self.get_access_control_abi())
+    def load_access_control(self, address=None):
+        if not address: address = os.getenv('ACCESS_CONTROL_CONTRACT')
+        if not address: return False
+        self.access_control = self.w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.get_access_control_abi())
         return True
 
-    def load_user_registry(self, address):
-        self.user_registry = self.w3.eth.contract(address=address, abi=self.get_user_registry_abi())
+    def load_user_registry(self, address=None):
+        if not address: address = os.getenv('USER_REGISTRY_CONTRACT')
+        if not address: return False
+        self.user_registry = self.w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.get_user_registry_abi())
         return True
 
-    def load_controller_contract(self, address):
-        self.controller = self.w3.eth.contract(address=address, abi=self.get_controller_abi())
+    def load_controller_contract(self, address=None):
+        if not address: address = os.getenv('CONTROLLER_CONTRACT')
+        if not address: return False
+        self.controller = self.w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.get_controller_abi())
         return True
 
-    def load_dead_drop_contract(self, address):
-        self.dead_drop_contract = self.w3.eth.contract(address=address, abi=self.get_contract_abi())
+    def load_dead_drop_contract(self, address=None):
+        if not address: address = os.getenv('DEAD_DROP_CONTRACT')
+        if not address: return False
+        self.dead_drop_contract = self.w3.eth.contract(address=Web3.to_checksum_address(address), abi=self.get_contract_abi())
         return True
 
     # ==========================
@@ -181,6 +195,17 @@ class BlockchainKeyExchange:
                 })
             return {'success': True, 'nodes': active_nodes}
         except Exception as e: return {'success': False, 'error': str(e)}
+
+    def get_node_pqa_public_key(self, wallet_address):
+        """Retrieve the PQA public key for a specific node wallet"""
+        if not hasattr(self, 'registry_contract'): return None
+        try:
+            node = self.registry_contract.functions.nodes(wallet_address).call()
+            if node[5]: # isActive
+                return node[3] # publicKey field
+            return None
+        except:
+            return None
 
     # ==========================
     # Feature Methods: Access Control

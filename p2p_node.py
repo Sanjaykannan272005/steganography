@@ -23,16 +23,19 @@ class P2PRelayNode:
 
     def load_blockchain_config(self):
         try:
-            with open('blockchain_config.json', 'r') as f:
-                config = json.load(f)
-                self.blockchain = BlockchainKeyExchange(rpc_url=config.get('rpc_url'))
-                if 'registry_contract' in config:
-                    self.blockchain.load_registry_contract(config['registry_contract'])
-                if 'access_control_contract' in config:
-                    self.blockchain.load_access_control(config['access_control_contract'])
-                if 'controller_contract' in config:
-                    self.blockchain.load_controller_contract(config['controller_contract'])
-                self.config = config
+            config = {}
+            if os.path.exists('blockchain_config.json'):
+                with open('blockchain_config.json', 'r') as f:
+                    config = json.load(f)
+            
+            # Blockchain Connection (Prioritizes .env via internal logic)
+            self.blockchain = BlockchainKeyExchange()
+            
+            # Auto-load contracts if addresses are in environment or fallback to config
+            self.blockchain.load_registry_contract(config.get('registry_contract'))
+            self.blockchain.load_access_control(config.get('access_control_contract'))
+            self.blockchain.load_controller_contract(config.get('controller_contract'))
+            self.config = config
         except Exception as e:
             print(f"Warning: Could not load blockchain config for node: {e}")
 

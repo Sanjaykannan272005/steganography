@@ -15,10 +15,21 @@ from log_streamer import streamer
 app = Flask(__name__)
 
 # Security & Config
-with open('blockchain_config.json', 'r') as f:
-    config = json.load(f)
+config = {}
+try:
+    if os.path.exists('blockchain_config.json'):
+        with open('blockchain_config.json', 'r') as f:
+            config = json.load(f)
+except Exception as e:
+    print(f"Warning: Could not load blockchain_config.json: {e}")
 
-blockchain = BlockchainKeyExchange(rpc_url=config['rpc_url'])
+blockchain = BlockchainKeyExchange()
+# Auto-load contracts if addresses are in environment or fallback to config
+blockchain.load_registry_contract(config.get('registry_contract'))
+blockchain.load_access_control(config.get('access_control_contract'))
+blockchain.load_user_registry(config.get('user_registry_contract'))
+blockchain.load_controller_contract(config.get('controller_contract'))
+blockchain.load_dead_drop_contract(config.get('dead_drop_contract'))
 start_time = time.time()
 capture_logs = []
 
